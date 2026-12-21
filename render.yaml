@@ -13,7 +13,7 @@ services:
           name: zhiye-db
           property: connectionString
       - key: APP_PASSWORD
-        sync: false
+        generateValue: true
 databases:
   - name: zhiye-db
     region: singapore
