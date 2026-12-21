@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>知叶 · 学习清单</title>
+    <link rel="icon" href="logo.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="icons.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <a class="brand" href="#tasks"
+          ><img width="36" height="36" src="logo.svg" alt="" />知叶<span>学习清单</span></a
+        >
+        <nav aria-label="主导航">
+          <a href="#tasks" data-icon="list">我的任务</a>
+          <a href="#calendar" data-icon="calendar">学习日历</a>
+          <a href="#stats" data-icon="chart">打卡统计</a>
+        </nav>
+        <div class="tools">
+          <button
+            class="iconbtn"
+            data-action="reminders"
+            title="提醒中心"
+            data-icon="bell"
+            aria-label="提醒中心"
+            id="inbox"
+          ></button>
+          <i></i>
+          <button id="profile" data-action="profile" aria-label="个人设置">
+            <svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
+              <circle cx="20" cy="20" r="20" fill="#ffedca" />
+              <path
+                d="M7 19L8 8L16 13Q20 12 24 13L32 8L33 19C43 39-3 39 7 19"
+                fill="#ffb459"
+                stroke="#95552f"
+                stroke-linejoin="round"
+                stroke-width="1.4"
+              />
+              <ellipse cx="20" cy="26" rx="12" ry="6" fill="#fff8e5" />
+              <path
+                d="M14 21v2m12-2v2M18 26q2 2 4 0"
+                stroke="#623e29"
+                stroke-width="2"
+                stroke-linecap="round"
+                fill="none"
+              />
+            </svg>
+            <span></span><b data-icon="down"></b>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap" id="main"><div class="empty">正在读取学习清单…</div></main>
+    <dialog id="modal" aria-labelledby="modal-title"></dialog>
+    <dialog id="confirm" aria-labelledby="question"></dialog>
+    <div id="alerts" role="alert"></div>
+    <div id="toast" role="status"></div>
+  </body>
+</html>
