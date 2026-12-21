@@ -50,10 +50,14 @@ const addButton = `<button class="primary" data-action="add">${icon('plus', 19)}
 async function request(path = '/api/state', method = 'GET', data) {
   const response = await fetch(path, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Account': state.username || '' },
     body: JSON.stringify(data),
   });
   const result = await response.json();
+  if (path !== '/api/login' && path !== '/api/register' && (response.status === 401 || response.status===409)) {
+    if(state.username || response.status===409) location.reload();
+    else if(!$('#access')) showAccess(false);
+  }
   if (!response.ok) throw Error(result.error || '请求失败');
   return result;
 }
@@ -274,6 +278,8 @@ function stats() {
   }</section></div>`;
 }
 function render() {
+  if(!state.username) return;
+  document.body.classList.remove('locked');
   $('nav .active')?.classList.remove('active');
   $(`nav a[href="#${page()}"]`).classList.add('active');
   $('#profile span').textContent = state.name;
@@ -374,7 +380,8 @@ function profile() {
   dialog(
     '个人设置',
     `<label>昵称<input name="name" required maxlength="12" value="${esc(state.name)}"></label>
-    <p class="hint">学习数据保存在云端。此账号下的所有设备共用一份清单。</p>
+    <p class="hint">当前账号　${esc(state.username)}　·　多设备同步已开启</p>
+    <div class="accountLinks"><button type="button" data-action="password">修改密码</button><button type="button" data-action="logout">退出登录</button></div>
     ${state.tasks.some((t) => t.demo) ? '<button type="button" class="red reset" data-action="demo">清除示例任务与示例打卡</button>' : ''}
     ${footer('保存')}`,
     (data) => save('profile', 'PUT', data, '昵称已更新'),
@@ -440,6 +447,12 @@ document.addEventListener('click', (e) => {
   switch (action) {
     case 'close':
       modal.close();
+      break;
+    case 'logout':
+      request('/api/logout','POST',{}).then(()=>location.reload()).catch(e=>$('#modal .error').textContent=e.message);
+      break;
+    case 'password':
+      changePassword();
       break;
     case 'profile':
       profile();
@@ -545,7 +558,7 @@ document.addEventListener('click', (e) => {
 // 到点检查，使用“任务 + 日期 + 时刻”避免刷新后重复提示。
 const canNotify = () => 'Notification' in window && window.isSecureContext;
 const enabled = () =>
-  canNotify() && Notification.permission === 'granted' && localStorage.getItem('desktop') === 'on';
+  canNotify() && Notification.permission === 'granted' && localStorage.getItem('desktop:'+state.username) === 'on';
 const noticeLabel = () => (enabled() ? '已开启桌面通知' : '开启桌面通知');
 function reminderCenter(info = '') {
   const list = getAlarms();
@@ -558,12 +571,12 @@ function reminderCenter(info = '') {
 }
 async function notices() {
   let msg = '';
-  if (enabled()) localStorage.setItem('desktop', 'off');
+  if (enabled()) localStorage.setItem('desktop:'+state.username, 'off');
   else if (!canNotify()) msg = '浏览器暂不支持桌面通知，页面内提醒仍然有效。';
   else {
     try {
       const result = await Notification.requestPermission();
-      if (result === 'granted') localStorage.setItem('desktop', 'on');
+      if (result === 'granted') localStorage.setItem('desktop:'+state.username, 'on');
       else msg = '请在浏览器网站设置中允许通知。当前仍会在页面内提醒。';
     } catch {
       msg = '桌面通知不可用，已保留页面内提醒。';
@@ -587,7 +600,7 @@ function remind() {
   }
   for (const t of alarms) {
     const stamp = d + 'T' + t.reminder;
-    const key = 'alarm-' + t.id;
+    const key = 'alarm-' + state.username + '-' + t.id;
     if (t.reminder > time || stamp < t.alarm_since || localStorage.getItem(key) === stamp) continue;
     localStorage.setItem(key, stamp);
     const el = document.createElement('div');
@@ -607,7 +620,7 @@ let lastMinute = nowTime(),
   loading = false,
   initialized = false;
 async function refresh() {
-  if (loading || pending) return;
+  if (loading || pending || $('#access')) return;
   loading = true;
   try {
     const old = state;
@@ -615,11 +628,13 @@ async function refresh() {
     if (state !== old || pending) return;
     const changed = JSON.stringify(state) !== JSON.stringify(fresh);
     if (selected === state.today && state.today !== fresh.today) selected = fresh.today;
+    if(state.username && fresh.username!==state.username) return location.reload();
     state = fresh;
     if (changed || !initialized || $('#retry')) render();
     initialized = true;
     remind();
   } catch {
+    if ($('#access')) return;
     if (!initialized)
       $('#main').innerHTML =
         '<div id="retry" class="empty">暂时无法连接云端服务，请稍后刷新。</div>';
@@ -629,7 +644,10 @@ async function refresh() {
   }
 }
 refresh();
+setInterval(()=>{if(!document.hidden && initialized)refresh()},10000);
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 setInterval(() => {
+  if(!initialized) return;
   if (lastMinute !== nowTime()) {
     if (initialized && page() === 'tasks' && !menuId) {
       $('.reminders').outerHTML = alarmCard();
@@ -642,4 +660,44 @@ setInterval(() => {
   remind();
 }, 3000);
 window.addEventListener('focus', refresh);
+
+function secretField(label,name,current=false){
+  return `<label>${label}<input type="password" name="${name}" required maxlength="128" ${current?'':'minlength="12"'} autocomplete="${current?'current':'new'}-password" placeholder="${current?'请输入当前密码':'至少 12 个字符'}"></label>`;
+}
+function showAccess(signup){
+  document.body.classList.add('locked');
+  $('#main').innerHTML=`<section id="access" class="card">
+    <div class="welcome"><img src="logo.svg" width="33" alt="">知叶学习清单</div>
+    <form id="entry"><h1>${signup?'创建账号':'欢迎回来'}</h1>
+    <p class="hint">${signup?'每个账号拥有独立的任务和打卡记录。':'登录后，在手机和电脑上继续学习。'}</p>
+    <label>用户名<input name="username" autocomplete="username" required minlength="3" maxlength="24" placeholder="3–24 位字母、数字或下划线"></label>
+    ${secretField('密码','password',!signup)}
+    ${signup?secretField('确认密码','confirm'):''}
+    <p role="alert" class="error"></p>
+    <button class="primary">${signup?'注册并登录':'登录'}</button>
+    <button class="swap" type="button">${signup?'已有账号？返回登录':'没有账号？注册新账号'}</button>
+    </form></section>`;
+  $('#entry .swap').onclick=()=>showAccess(!signup);
+  $('#entry').onsubmit=async e=>{
+    e.preventDefault();
+    const f=e.currentTarget, {username,password,confirm}=Object.fromEntries(new FormData(f));
+    if(signup && password!==confirm){ f.querySelector('.error').textContent='两次输入的密码不一致';return; }
+    f.querySelectorAll('button').forEach(b=>b.disabled=true);
+    try {
+      await request(signup?'/api/register':'/api/login','POST',{username,password});
+      history.replaceState(null,"",location.pathname);
+      if(!location.hash)location.reload();
+    } catch(err){
+      f.querySelector('.error').textContent=err.message;
+      f.querySelectorAll('button').forEach(b=>b.disabled=false);
+    }
+  };
+}
+function changePassword(){
+  dialog('修改密码',secretField('当前密码','old',true)+secretField('新密码','password')+secretField('确认新密码','confirm')+
+    '<p class="hint">保存后，其他设备需要用新密码重新登录。</p>'+footer('保存新密码'),({old,password,confirm})=>{
+    if(password!==confirm){$('#modal .error').textContent='两次输入的密码不一致';return;}
+    save('password','PUT',{old,password},'密码已修改，其他设备需重新登录');
+  });
+}
 

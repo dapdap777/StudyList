@@ -1362,3 +1362,15 @@ footer > button:first-child:nth-last-child(3) {
     display: none;
   }
 }
+.locked header{display:none}
+.locked{background:linear-gradient(160deg,#def5ea,#f7faf6 60%,#f7f4e3);min-height:100vh}
+.locked #main{display:grid;place-items:center;min-height:100dvh;padding:24px 0}
+#access{width:min(440px,100%);overflow:hidden;padding:0;box-shadow:0 12px 50px #225b4615}
+.welcome{display:flex;align-items:center;gap:9px;background:#e0f5eb url(meadow.svg) right bottom/auto 92px no-repeat;height:144px;color:#156c51;padding:18px 25px;align-items:flex-start;font-size:21px;font-weight:bold;line-height:33px}
+#entry{padding:24px 32px}
+#entry h1{font-size:25px}
+#entry .primary,#entry .swap{width:100%;height:44px;margin-top:22px}
+#entry .swap{margin-top:8px;font-size:14px;color:var(--green)}
+#entry input{font-size:16px}
+.accountLinks{display:flex;justify-content:space-between;color:var(--green);margin-top:20px;border-top:1px solid var(--border);padding-top:16px}
+@media(max-width:480px){#entry{padding:20px}.welcome{height:130px;background-size:auto 80px}}
