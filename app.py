@@ -20,6 +20,12 @@ def database():
     return psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row, connect_timeout=8)
 
 
+def ensure_priority(db):
+    db.execute("""ALTER TABLE study_tasks ADD COLUMN IF NOT EXISTS
+                  priority TEXT NOT NULL DEFAULT 'normal'
+                  CHECK (priority IN ('high','normal','low'))""")
+
+
 def initialize():
     with database() as db:
         db.execute("SELECT pg_advisory_xact_lock(8765)")
@@ -35,6 +41,7 @@ def initialize():
             bucket TEXT PRIMARY KEY, attempts INTEGER NOT NULL, until_at TIMESTAMPTZ NOT NULL);
         """)
         if db.execute("SELECT 1 FROM accounts WHERE username='student'").fetchone():
+            ensure_priority(db)
             return
         # Preserve all original IDs and foreign keys. Old servers only see student via the view.
         db.execute("""
@@ -71,6 +78,7 @@ def initialize():
                 or records != db.execute("SELECT count(*) AS total FROM checks").fetchone()
                 or not db.execute("SELECT 1 FROM accounts WHERE id=1 AND username='student'").fetchone()):
             raise RuntimeError("Migration verification failed")
+        ensure_priority(db)
         print("Migration verified: legacy tasks and checks preserved", flush=True)
 
 
@@ -125,17 +133,20 @@ def save_task(db, uid, data, old):
     since = datetime.now(ZONE).replace(tzinfo=None).isoformat(timespec="minutes")
     if old and old["reminder"] == reminder:
         since = old["alarm_since"]
-    args = (title, subject, kind, start, end, reminder, since, notes)
+    priority = data.get("priority", old["priority"] if old else "normal")
+    if priority not in ("high", "normal", "low"):
+        raise ValueError("任务优先级无效")
+    args = (title, subject, kind, start, end, reminder, since, notes, priority)
     if not old:
-        db.execute("""INSERT INTO study_tasks(owner,title,subject,kind,start,"end",reminder,alarm_since,notes)
-                      VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)""", (uid,*args))
+        db.execute("""INSERT INTO study_tasks(owner,title,subject,kind,start,"end",reminder,alarm_since,notes,priority)
+                      VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""", (uid,*args))
     else:
         bad = db.execute("""SELECT 1 FROM study_checks WHERE task_id=%s AND
                           (day < %s OR day > %s)""", (old["id"], start, end or "9999-12-31"))
         if bad.fetchone():
             raise ValueError("新日期范围未包含已有打卡记录，请先在日历中撤销相关打卡")
         db.execute("""UPDATE study_tasks SET title=%s, subject=%s, kind=%s, start=%s, "end"=%s,
-                   reminder=%s, alarm_since=%s, notes=%s, demo=0 WHERE id=%s""", (*args, old["id"]))
+                   reminder=%s, alarm_since=%s, notes=%s, priority=%s, demo=0 WHERE id=%s""", (*args, old["id"]))
 
 
 def update(db, uid, method, path, data):

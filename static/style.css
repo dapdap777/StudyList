@@ -206,6 +206,7 @@ nav .active:after,
 }
 .hero {
   background: #e0f5eb url(meadow.svg) center right/cover no-repeat;
+  width: 100%;
   aspect-ratio: 1160 / 202;
   border-radius: 22px;
   display: flex;
@@ -1374,3 +1375,15 @@ footer > button:first-child:nth-last-child(3) {
 #entry input{font-size:16px}
 .accountLinks{display:flex;justify-content:space-between;color:var(--green);margin-top:20px;border-top:1px solid var(--border);padding-top:16px}
 @media(max-width:480px){#entry{padding:20px}.welcome{height:130px;background-size:auto 80px}}
+
+.priority { font-size: 12px; font-weight: 600; }
+.priority.high { color: #b34d29; }
+.priority.low { color: #597497; }
+.clear-filter { max-width: 90%; overflow-wrap: anywhere; white-space: normal; }
+#export-count { margin: 18px 0 6px; color: #216952; }
+@media (max-width: 520px) {
+  .title .actions { gap: 6px; }
+  .title .actions button { font-size: 13px; padding: 0 9px; }
+  .title .actions svg { display: none; }
+  .meta { flex-wrap: wrap; row-gap: 4px; }
+}

@@ -31,7 +31,7 @@ def call(c,route,method="GET",data=None,code=200,name="alice"):
 call(alice,"state",code=401)
 s=call(student,"login","POST",dict(username="student",password=os.environ["APP_PASSWORD"]))
 if "--legacy" in sys.argv:
-    assert s["tasks"]==old["tasks"] and s["name"]==old["name"]
+    assert s["tasks"]==[dict(t,priority="normal") for t in old["tasks"]] and s["name"]==old["name"]
 app.initialize()
 assert call(student,"state")["tasks"]==s["tasks"]
 for c,user in ((alice,"alice"),(bob,"bob")):
@@ -41,6 +41,12 @@ call(second,"login","POST",dict(username="alice",password=pw))
 data=dict(title="私人学习计划",kind="daily",subject="数学",start=s["today"])
 task=call(alice,"tasks","POST",data)["tasks"][0]
 path="tasks/"+str(task["id"])
+assert task["priority"]=="normal"
+call(alice,path,"PUT",dict(data,priority="urgent"),400)
+call(alice,path,"PUT",dict(data,priority="high"))
+call(alice,path,"PUT",data)
+app.initialize()
+assert call(second,"state")["tasks"][0]["priority"]=="high"
 check=dict(day=s["today"],done=True)
 for _ in range(2):
     call(second,path+"/check","PUT",check)
@@ -63,4 +69,4 @@ call(alice,"state")
 call(second,"state",code=401)
 call(second,"login","POST",dict(username="alice",password=pw),401)
 assert call(second,"login","POST",dict(username="alice",password=new))["tasks"][0]["title"]==data["title"]
-print("PASS migration, isolation, registration, login, sync, logout, password rotation")
+print("PASS priorities, migration, isolation, registration, login, sync, logout, password rotation")

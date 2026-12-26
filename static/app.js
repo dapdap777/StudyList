@@ -3,6 +3,8 @@ const modal = $('#modal');
 const confirmBox = $('#confirm');
 const labels = ['日', '一', '二', '三', '四', '五', '六'];
 const subjects = ['英语', '数学', '计算机', '阅读', '专业课', '其他'];
+const priorities = { high: '高优先级', normal: '普通', low: '低优先级' };
+const priorityRank = { high: 0, normal: 1, low: 2 };
 const types = { once: '单次任务', daily: '每天重复', long: '长期计划' };
 const esc = (value) =>
   String(value ?? '').replace(
@@ -31,6 +33,8 @@ let state = { tasks: [], name: '', today: iso(new Date()) };
 let tab = 'today',
   selected = state.today,
   filter = '',
+  priorityFilter = '',
+  keyword = '',
   statusFilter = '',
   menuId = null,
   pending = false;
@@ -167,6 +171,8 @@ function row(t) {
           : (t.start < today && !finished ? '已逾期 · ' : '') + shortDate(t.start);
   const label = finished ? '撤销打卡' : d < today ? '补打卡' : '打卡';
   let meta = [];
+  if (t.priority === 'high' || t.priority === 'low')
+    meta.push(`<b class="priority ${t.priority}">${priorities[t.priority]}</b>`);
   if (t.reminder) meta.push(icon('bell', 15) + t.reminder);
   meta.push(icon(t.kind === 'daily' ? 'repeat' : t.kind === 'long' ? 'flag' : 'calendar', 15) + type);
   if (t.finished) meta.push('已结束');
@@ -187,10 +193,13 @@ function taskCard() {
   const today = dayTasks(state.today);
   const groups = { today, long: all.filter((t) => t.kind === 'long'), all };
   const tabs = { today: '今日任务', long: '长期计划', all: '全部任务' };
-  const filtered = filter || statusFilter;
+  const filtered = filter || statusFilter || priorityFilter || keyword;
+  const needle = keyword.toLowerCase();
   const list = groups[tab].filter(
     (t) =>
       (!filter || t.subject === filter) &&
+      (!priorityFilter || t.priority === priorityFilter) &&
+      (!needle || [t.title, t.subject, t.notes].some((v) => v.toLowerCase().includes(needle))) &&
       (!statusFilter ||
         (statusFilter === 'checked' ? done(t, taskDay(t)) : !done(t, taskDay(t)) && !t.finished)),
   );
@@ -204,15 +213,15 @@ function taskCard() {
           : done(t, state.today)
             ? 1
             : 0;
-  list.sort((a, b) => rank(a) - rank(b) || byTime(a, b));
+  list.sort((a, b) => rank(a) - rank(b) || priorityRank[a.priority] - priorityRank[b.priority] || byTime(a, b));
   return `<section class="card tasks"><div class="task-head"><div class="tabs">${Object.entries(tabs)
     .map(
       ([k, v]) =>
-        `<button class="${tab === k ? 'active' : ''}" data-action="tab" data-tab="${k}">${v}${tab === k ? `<small>${groups[k].length}</small>` : ''}</button>`,
+        `<button class="${tab === k ? 'active' : ''}" data-action="tab" data-tab="${k}">${v}${tab === k ? `<small>${list.length}</small>` : ''}</button>`,
     )
     .join('')}</div>
-  <div class="actions"><button data-action="filter" class="filter ${filtered ? 'on' : ''}">${icon('filter', 17)}筛选</button>${addButton}</div></div>
-  ${filtered ? `<button class="clear-filter" data-action="clear">${[esc(filter), statusFilter === 'checked' ? '已打卡' : statusFilter ? '未打卡' : ''].filter(Boolean).join(' · ')} ${icon('close', 14)}</button>` : ''}
+  <div class="actions"><button data-action="filter" class="filter ${filtered ? 'on' : ''}">${icon('filter', 17)}搜索筛选</button>${addButton}</div></div>
+  ${filtered ? `<button class="clear-filter" data-action="clear">${[keyword && '“' + esc(keyword) + '”', esc(filter), priorities[priorityFilter], statusFilter === 'checked' ? '已打卡' : statusFilter ? '未打卡' : ''].filter(Boolean).join(' · ')} ${icon('close', 14)}</button>` : ''}
   <div class="rows">${list.map(row).join('') || empty(filtered ? '没有符合条件的任务' : '这里还没有任务', filtered ? '试试其他筛选条件' : '点击「新建任务」，开始你的学习计划')}</div></section>`;
 }
 function home() {
@@ -256,7 +265,7 @@ function stats() {
     ['累计打卡次数', all.length, '次', 'check'],
     ['近七天打卡', all.filter((d) => d >= days[0]).length, '次', 'chart'],
   ];
-  return `<div class="title"><h1>打卡统计</h1><button class="filter" data-action="today">${icon('calendar')}学习日历</button></div>
+  return `<div class="title"><h1>打卡统计</h1><div class="actions"><button class="primary" data-action="export">导出记录</button><button class="filter" data-action="today">${icon('calendar')}学习日历</button></div></div>
   <div class="metrics">${metrics.map(([label, n, unit, i]) => `<section class="card"><span>${icon(i)}${label}</span><p><strong>${n}</strong> ${unit}</p></section>`).join('')}</div>
   <div class="grid"><section class="card chart"><h2>近七天学习情况<small>已打卡 / 任务数</small></h2><div class="bars">${days
     .map((d) => {
@@ -330,6 +339,9 @@ function edit(t) {
     <div class="hint" id="type-hint"></div>
     <div class="pair"><label>科目分类<input name="subject" list="subjects" maxlength="10" value="${esc(t?.subject || filter)}" placeholder="其他（可输入）"><datalist id="subjects">${options.map((s) => `<option value="${esc(s)}"></option>`).join('')}</datalist></label>
     <label>定时提醒 <small>选填</small><input type="time" name="reminder" value="${esc(t?.reminder)}"></label></div>
+    <div class="field">优先级<div class="choices">${Object.entries(priorities).map(([k, v]) =>
+      `<label><input type="radio" name="priority" value="${k}" ${k === (t?.priority || 'normal') ? 'checked' : ''}><span>${v}</span></label>`
+    ).join('')}</div></div>
     <label>任务备注 <small>选填</small><textarea name="notes" maxlength="500" rows="3" placeholder="记录学习内容或目标…">${esc(t?.notes)}</textarea></label>
     ${footer(t ? '保存修改' : '创建任务', t ? `<button type="button" class="red" data-action="delete" data-id="${t.id}">删除任务</button>` : '')}`,
     (data) => {
@@ -340,7 +352,7 @@ function edit(t) {
         data,
         t ? '修改已保存' : '任务已创建',
         () => {
-          filter = statusFilter = '';
+          filter = statusFilter = priorityFilter = keyword = '';
           if (page() === 'tasks')
             tab =
               data.kind === 'long' && tab === 'long'
@@ -387,14 +399,61 @@ function profile() {
     (data) => save('profile', 'PUT', data, '昵称已更新'),
   );
 }
+function csvCell(value) {
+  // Keep user-provided fields as text when a spreadsheet opens the CSV.
+  const text = String(value ?? '');
+  const prefix = /^\s*[=+\-@＝＋－＠]/u.test(text) ? "'" : '';
+  return '"' + prefix + text.replaceAll('"', '""') + '"';
+}
+function showExport() {
+  const rows = state.tasks.flatMap((t) => t.checks.map((day) =>
+    [day, t.title, t.subject, types[t.kind], priorities[t.priority], t.notes]
+  )).sort((a, b) => b[0].localeCompare(a[0]));
+  if (!rows.length) return toast('暂无打卡记录，完成一次打卡后再导出');
+  const start = rows[rows.length - 1][0];
+  const end = state.today;
+  dialog('导出打卡记录',
+    `<div class="pair"><label>开始日期<input required type="date" name="start" value="${start}" max="${end}"></label>
+    <label>结束日期<input required type="date" name="end" value="${end}" max="${end}"></label></div>
+    <p id="export-count" aria-live="polite"></p>
+    <div class="hint">仅包含当前账号的打卡明细及任务备注，可用 Excel 打开。</div>${footer('下载 CSV')}`,
+    ({ start, end }) => {
+      const selectedRows = between(start, end);
+      if (!selectedRows.length) return;
+      const data = [['打卡日期', '任务名称', '科目', '任务类型', '优先级', '任务备注'], ...selectedRows];
+      const csv = data.map((row) => row.map(csvCell).join(',')).join('\r\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff', csv], {type: 'text/csv;charset=utf-8'}));
+      a.download = `知叶打卡_${start}_${end}.csv`;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      modal.close();
+    });
+  const between = (from, to) => rows.filter(([day]) => day >= from && day <= to);
+  const form = $('#modal form');
+  form.oninput = () => {
+    const {start, end} = form.elements;
+    const count = between(start.value, end.value).length;
+    $('#export-count').textContent = start.value > end.value ? '结束日期不能早于开始日期' : `所选日期内共有 ${count} 条打卡记录`;
+    form.querySelector('.primary').disabled = !count;
+  };
+  form.oninput();
+}
 function showFilter() {
   const options = Array.from(new Set(state.tasks.map((t) => t.subject)));
   dialog(
-    '筛选任务',
-    `<label>科目<select name="subject"><option value="">全部科目</option>${options.map((s) => `<option ${filter === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
+    '搜索与筛选',
+    `<label>关键词<input type="search" name="keyword" maxlength="60" placeholder="搜索任务名称、科目或备注" value="${esc(keyword)}" autofocus></label>
+    <label>优先级<select name="priority"><option value="">全部优先级</option>${Object.entries(priorities).map(([k,v]) =>
+      `<option value="${k}" ${priorityFilter === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label>科目<select name="subject"><option value="">全部科目</option>${options.map((s) => `<option ${filter === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
     <label>打卡状态<select name="status"><option value="">全部状态</option><option value="checked" ${statusFilter === 'checked' ? 'selected' : ''}>已打卡</option><option value="unchecked" ${statusFilter === 'unchecked' ? 'selected' : ''}>未打卡</option></select></label>
     ${footer('应用筛选', '<button type="button" data-action="clear" class="link">重置</button>')}`,
     (data) => {
+      keyword = data.keyword.trim();
+      priorityFilter = data.priority;
       filter = data.subject;
       statusFilter = data.status;
       modal.close();
@@ -476,16 +535,19 @@ document.addEventListener('click', (e) => {
     case 'more':
       more(el, t);
       break;
+    case 'export':
+      showExport();
+      break;
     case 'filter':
       showFilter();
       break;
     case 'tab':
       tab = el.dataset.tab;
-      filter = statusFilter = '';
+      filter = statusFilter = priorityFilter = keyword = '';
       render();
       break;
     case 'clear':
-      filter = statusFilter = '';
+      filter = statusFilter = priorityFilter = keyword = '';
       modal.close();
       render();
       break;
@@ -530,7 +592,7 @@ document.addEventListener('click', (e) => {
         '确认清除',
         () =>
           save('demo', 'DELETE', {}, '示例数据已清除', () => {
-            filter = statusFilter = '';
+            filter = statusFilter = priorityFilter = keyword = '';
           }),
       );
       break;
